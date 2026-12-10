@@ -1,22 +1,88 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="0; url=https://reports.lynkhub.ru:8443/dl/donate.html">
-<title>Поддержать Lynk Hub</title>
-<meta name="description" content="Страница поддержки Lynk Hub с выбором банка.">
-<link rel="icon" href="/icon.svg" type="image/svg+xml">
-<style>
-  body { margin: 0; background: #0e0e10; color: #f2f2f4; font: 17px/1.6 system-ui, sans-serif; }
-  main { max-width: 560px; margin: 0 auto; padding: 48px 20px; }
-  a { color: #ffbe46; }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f8fb">
+  <meta name="referrer" content="no-referrer">
+  <title>Поддержать Lynk Hub</title>
+  <link rel="canonical" href="https://lynkhub.ru/donate">
+  <style>
+    :root { color-scheme: light; font-family: system-ui, -apple-system, sans-serif; background: #f6f8fb; color: #17212d; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+    main { width: min(100%, 480px); padding: 28px; border: 1px solid #dfe5ed; border-radius: 24px; background: #fff; box-shadow: 0 16px 48px #273d5b12; }
+    h1 { margin: 0 0 12px; font-size: clamp(26px, 7vw, 36px); line-height: 1.15; }
+    p { line-height: 1.5; }
+    .lead { color: #4c5c6e; margin: 0 0 16px; }
+    .browser-note { margin: 0; color: #4c5c6e; font-size: 15px; }
+    .details { padding: 20px; border-radius: 16px; background: #f3f6fa; }
+    .label { color: #607184; font-size: 14px; }
+    .number { display: block; width: 100%; margin: 6px 0 16px; padding: 0; border: 0; background: transparent; color: #17212d; font: 700 clamp(23px, 7vw, 32px)/1.2 system-ui, sans-serif; }
+    .bank { font-size: 20px; font-weight: 650; margin-top: 6px; }
+    .button { display: block; width: 100%; margin-top: 14px; padding: 15px 18px; border: 0; border-radius: 12px; background: #227bb7; color: #fff; font: 650 17px/1.3 system-ui, sans-serif; text-align: center; text-decoration: none; cursor: pointer; }
+    .banks { display: grid; gap: 12px; margin: 12px 0 24px; }
+    .bank-link { display: flex; align-items: center; justify-content: center; height: 94px; border-radius: 12px; text-decoration: none; }
+    .bank-link.tbank { background: #ffdd2d; }
+    .bank-link.sber { background: linear-gradient(100deg, #a4df36, #69d073 58%, #61c5d1); }
+    .bank-logo { display: block; max-width: 75%; height: auto; }
+    .bank-link.tbank .bank-logo { width: 178px; }
+    .bank-link.sber .bank-logo { width: 220px; }
+    .bank-link:focus-visible, .button:focus-visible { outline: 3px solid #227bb7; outline-offset: 3px; }
+    .status { min-height: 24px; margin: 8px 0 0; color: #197448; font-size: 14px; }
+  </style>
 </head>
 <body>
-<main>
-  <h1>Поддержать Lynk Hub</h1>
-  <p><a href="https://reports.lynkhub.ru:8443/dl/donate.html">Перейти к выбору банка</a></p>
-</main>
+  <main>
+    <h1>Поддержать Lynk Hub</h1>
+    <p class="lead">Перевод автору по номеру телефона через СБП.</p>
+    <p class="browser-note">Для перевода лучше открыть страницу в Яндекс Браузере.</p>
+    <nav class="banks" aria-label="Выбрать банк для перевода">
+      <a class="bank-link tbank" aria-label="Т-Банк" href="https://t.tb.ru/c2cSberTQr/+79036185705">
+        <img class="bank-logo" src="donate-tbank.svg" alt="">
+      </a>
+      <a class="bank-link sber" aria-label="Сбер Банк" href="https://www.sberbank.com/sms/sbptransfer?requisiteNumber=%2B79036185705&amp;bankCode=100000000004">
+        <img class="bank-logo" src="donate-sber.svg" alt="">
+      </a>
+    </nav>
+    <div class="details">
+      <label class="label" for="number">Номер получателя</label>
+      <input class="number" id="number" type="tel" value="+79036185705" readonly>
+      <div class="label">Банк получателя</div>
+      <div class="bank">Т-Банк</div>
+    </div>
+    <button class="button" id="copy" type="button">Скопировать номер</button>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+  </main>
+  <script>
+    const number = document.getElementById('number');
+    if (new URLSearchParams(location.search).has('browser')) {
+      document.getElementById('status').textContent = 'Яндекс Браузер не открылся. Номер можно скопировать.';
+    }
+    if (/Android/i.test(navigator.userAgent) && !/YaBrowser/i.test(navigator.userAgent)) {
+      const fallback = encodeURIComponent(location.origin + location.pathname + '?browser=missing');
+      document.querySelectorAll('.bank-link').forEach((link) => {
+        const url = new URL(link.href);
+        link.href = `intent://${url.host}${url.pathname}${url.search}#Intent;scheme=https;package=com.yandex.browser;S.browser_fallback_url=${fallback};end`;
+      });
+    }
+    document.getElementById('copy').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(number.value);
+        document.getElementById('status').textContent = 'Номер скопирован';
+      } catch (_) {
+        number.select();
+        document.getElementById('status').textContent = 'Номер выделен — скопируйте его';
+      }
+    });
+
+    // The existing donation counter records a GET to this endpoint.
+    fetch('https://reports.lynkhub.ru:8443/dl/donate.html', {
+      mode: 'no-cors',
+      credentials: 'omit',
+      cache: 'no-store',
+      keepalive: true,
+    }).catch(() => {});
+  </script>
 </body>
 </html>
