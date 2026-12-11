@@ -10,7 +10,7 @@ Use screenshots from the Lynk & Co 900 head unit that show features available in
 | --- | --- |
 | `screenshots/driver-home.webp` | Driver's Flyme desktop with app shortcuts and Hub widgets. |
 | `screenshots/driver-split.webp` | Driver's split screen with navigation and media side by side. Keep the map clear of personal destinations. |
-| `screenshots/driver-floating.webp` | A supported app open in a small window over the driver's desktop. |
+| `screenshots/driver-floating.webp` | An open app beside a native Flyme floating window. Enable the Hub setting that moves the open app when this window appears. |
 | `screenshots/passenger-home.webp` | Passenger's desktop with its shortcuts and widgets. |
 | `screenshots/trip.webp` | Current trip with distance, moving time and speed. Use a summary without a route map. |
 
