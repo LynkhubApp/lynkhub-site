@@ -1,130 +1,125 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lynk Hub — ярлыки, виджеты и сплит для Lynk &amp; Co 900</title>
-<meta name="description" content="Lynk Hub — приложение для головного устройства Lynk &amp; Co 900: ярлыки приложений на главном экране, виджеты в стиле Flyme и два приложения на одном экране.">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<style>
-  :root { --bg:#0e0e10; --card:#18181c; --text:#f2f2f4; --dim:#a6a6b0; --accent:#ffbe46; --line:#26262c; }
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--text);
-    font:17px/1.55 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;}
-  a{color:inherit}
-  .wrap{max-width:1000px;margin:0 auto;padding:0 20px;}
-  /* shared brand bar */
-  .brand{display:flex;align-items:center;gap:12px;padding:24px 0;text-decoration:none;color:var(--text);width:max-content}
-  .brand img{width:44px;height:44px;border-radius:12px}
-  .brand span{font-size:22px;font-weight:700;letter-spacing:-0.3px}
-  /* shared footer */
-  footer{border-top:1px solid var(--line);margin-top:8px;padding:28px 0 56px;color:var(--dim);font-size:15px}
-  footer .links{display:flex;gap:20px;flex-wrap:wrap;margin-bottom:16px}
-  footer a{color:var(--text);text-decoration:none}
-  footer p{margin:0 0 8px}
-  /* home hero + sections */
-  .hero{padding:16px 0 40px}
-  h1{font-size:46px;line-height:1.1;margin:0 0 10px;letter-spacing:-0.5px}
-  .lead{color:var(--dim);font-size:20px;margin:0;max-width:620px}
-  .cta{display:flex;gap:14px;flex-wrap:wrap;margin:26px 0 10px}
-  .btn{display:inline-block;padding:15px 24px;border-radius:14px;font-weight:600;text-decoration:none;font-size:17px}
-  .btn.main{background:var(--accent);color:#111}
-  .btn.ghost{border:1px solid var(--line);color:var(--text)}
-  .android{color:var(--dim);font-size:15px;margin:14px 0 52px}
-  h2{font-size:28px;margin:0 0 20px}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;margin-bottom:56px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px}
-  .card h3{margin:0 0 6px;font-size:19px}
-  .card p{margin:0;color:var(--dim)}
-  .card.net{margin-bottom:56px}
-  .card .ic{font-size:26px;margin-bottom:10px}
-  .photo{margin:0 0 56px}
-  .photo img{width:100%;height:auto;border-radius:18px;border:1px solid var(--line);display:block;background:#000}
-  .photo figcaption{color:var(--dim);font-size:15px;margin-top:10px;text-align:center}
-  /* screenshot on the left, its block on the right; stacked on phones */
-  .side{display:flex;gap:24px;align-items:flex-start;margin-bottom:56px}
-  .side > img{flex:0 0 280px;width:280px;height:auto;border-radius:18px;border:1px solid var(--line);display:block}
-  .side > .body{flex:1;min-width:0}
-  .side > .body > .card.net, .side > .body > ol.steps{margin-bottom:0}
-  @media (max-width:720px){.side{flex-direction:column}.side > img{flex:none;width:100%;max-width:360px}}
-  ol.steps{counter-reset:s;list-style:none;padding:0;margin:0 0 56px;display:grid;gap:12px}
-  ol.steps li{counter-increment:s;background:var(--card);border:1px solid var(--line);
-    border-radius:16px;padding:18px 20px 18px 64px;position:relative}
-  ol.steps li::before{content:counter(s);position:absolute;left:18px;top:16px;width:32px;height:32px;
-    border-radius:50%;background:var(--accent);color:#111;font-weight:700;display:grid;place-items:center}
-  @media (max-width:560px){h1{font-size:36px}}
-  .i{width:1.1em;height:1.1em;vertical-align:-0.18em;margin-right:7px;flex:none}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101011">
+  <title>Lynk Hub — рабочий стол для Lynk &amp; Co 900</title>
+  <meta name="description" content="Рабочие столы водителя и пассажира, ярлыки и виджеты Flyme, разделённый экран, музыка и данные поездки. Скачайте установщик Lynk Hub для Android.">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div class="wrap">
-  <a class="brand" href="/"><img src="icon.svg" alt=""><span>Lynk Hub</span></a>
+  <header class="site-header wrap">
+    <a class="brand" href="/" aria-label="Lynk Hub, главная"><img src="icon.svg" width="38" height="38" alt="">Lynk Hub</a>
+    <nav aria-label="По сайту">
+      <a href="#features">Возможности</a>
+      <a href="#install">Установка</a>
+    </nav>
+  </header>
 
-  <div class="hero">
-    <h1>Рабочий стол для Lynk &amp; Co 900</h1>
-    <p class="lead">Ярлыки любых приложений и виджеты прямо на главном экране Flyme и поддержка разделённого экрана — крупно и по-русски.</p>
-    <div class="cta">
-      <a class="btn main" href="https://reports.lynkhub.ru:8443/dl/LynkHubInstaller.apk">Скачать установщик для Android</a>
-      <a class="btn ghost" href="#install">Как установить</a>
-      <a class="btn ghost" href="https://t.me/lynkhubapp"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.9 4.3 18.6 19.9c-.2 1.1-.9 1.4-1.8.9l-5-3.7-2.4 2.3c-.3.3-.5.5-1 .5l.4-5.1 9.2-8.3c.4-.4-.1-.6-.6-.2L6 13.5l-4.9-1.5c-1.1-.3-1.1-1.1.2-1.6l19.1-7.4c.9-.3 1.7.2 1.5 1.3z"/></svg>Канал в Telegram</a>
-    </div>
-    <p class="android">Установщик работает только на телефонах с Android. С iPhone установить Lynk Hub нельзя.</p>
-  </div>
+  <main class="wrap">
+    <section class="hero" aria-labelledby="main-title">
+      <h1 id="main-title">Рабочий стол для<br class="hero-break"> Lynk &amp; Co 900</h1>
+      <p class="lead">Настройте оба экрана Flyme под себя. Выведите любимые приложения и виджеты, откройте навигатор рядом с музыкой и смотрите данные поездки.</p>
+      <div class="actions">
+        <a class="button primary" href="https://reports.lynkhub.ru:8443/dl/LynkHubInstaller.apk">Скачать установщик для Android <span aria-hidden="true">↓</span></a>
+        <a class="button secondary" href="#install">Как установить</a>
+      </div>
+      <p class="note">Для первой установки нужен телефон на Android.</p>
+      <figure class="hero-screen" data-screenshot="screenshots/driver-home.webp">
+        <img src="home.jpg" width="1190" height="609" alt="Рабочий стол водителя Flyme с ярлыками приложений, музыкой и карточками поездки">
+        <figcaption>Рабочий стол водителя с ярлыками и виджетами Lynk Hub</figcaption>
+      </figure>
+    </section>
 
-  <h2>Как выглядит</h2>
-  <figure class="photo">
-    <img src="home.jpg" width="1190" height="609" alt="Главный экран Lynk &amp; Co 900 с ярлыками и виджетами Lynk Hub: поездка, музыка, VPN, спидометр, звонки, недавние приложения">
-    <figcaption>Главный экран машины: ярлыки слева, виджеты Lynk Hub рядом с родными карточками Flyme</figcaption>
-  </figure>
+    <section class="section" id="features" aria-labelledby="features-title">
+      <h2 id="features-title">Возможности Lynk Hub</h2>
+      <div class="feature-grid">
+        <article class="feature">
+          <h3>Два приложения на одном экране</h3>
+          <p>Откройте навигатор и плеер рядом. Меняйте приложения местами или разворачивайте одно из них на весь экран.</p>
+          <figure class="feature-screen" data-screenshot="screenshots/driver-split.webp">
+            <div class="pending-shot">Скриншот разделённого экрана появится здесь</div>
+          </figure>
+        </article>
+        <article class="feature">
+          <h3>Приложение в небольшом окне</h3>
+          <p>Открывайте поддерживаемые приложения в окне, чтобы оставить остальную часть экрана доступной.</p>
+          <figure class="feature-screen" data-screenshot="screenshots/driver-floating.webp">
+            <div class="pending-shot">Скриншот плавающего окна появится здесь</div>
+          </figure>
+        </article>
+        <article class="feature">
+          <h3>Рабочий стол пассажира</h3>
+          <p>У пассажира свой набор ярлыков и виджетов. На оба экрана можно добавить ярлыки приложений и карточки Flyme, а на водительский — быстрые кнопки к настройкам машины.</p>
+          <figure class="feature-screen" data-screenshot="screenshots/passenger-home.webp">
+            <div class="pending-shot">Скриншот экрана пассажира появится здесь</div>
+          </figure>
+        </article>
+        <article class="feature">
+          <h3>Текущая поездка</h3>
+          <p>Смотрите расстояние, время в движении, среднюю и максимальную скорость. Расход бензина отображается при наличии данных от автомобиля.</p>
+          <figure class="feature-screen" data-screenshot="screenshots/trip.webp">
+            <div class="pending-shot">Скриншот данных поездки появится здесь</div>
+          </figure>
+        </article>
+      </div>
+      <div class="detail-grid">
+        <article>
+          <h3>Музыка в штатном меню Flyme</h3>
+          <p>Выбирайте установленные плееры, Яндекс Радио, USB или Bluetooth. Кнопки руля и крутилка управляют текущим воспроизведением.</p>
+        </article>
+        <article>
+          <h3>Часы, погода и температура</h3>
+          <p>Замените штатные часы или перенесите часы с погодой на водительский экран. При включённом датчике температура берётся с автомобиля, а погодные условия — из прогноза.</p>
+        </article>
+      </div>
+    </section>
 
-  <h2>Что умеет</h2>
-  <div class="grid">
-    <div class="card"><div class="ic">▦</div><h3>Ярлыки</h3><p>Иконки любых приложений прямо на главном экране Flyme — расставьте их пальцем где удобно. Плюс быстрые кнопки к экранам машины: массаж, зеркала, шторки люка, HUD и другие — без поиска по меню.</p></div>
-    <div class="card"><div class="ic">◫</div><h3>Виджеты</h3><p>Карточки в стиле Flyme рядом с родными: музыка из любого плеера, VPN в одно касание, спидометр, текущая поездка, недавние приложения, избранные и последние звонки. Ставятся из списка и двигаются по ряду.</p></div>
-    <div class="card"><div class="ic">⧉</div><h3>Сплит</h3><p>Два приложения на одном экране: например, навигатор и музыка или видео. Половины ⅓ и ⅔, поменять местами или развернуть одно на весь экран — с ручки сверху.</p></div>
-    <div class="card"><div class="ic">⟳</div><h3>Обновления</h3><p>Сам находит новые версии и ставит их на стоянке, без телефона и компьютера.</p></div>
-  </div>
+    <section class="section" id="install" aria-labelledby="install-title">
+      <h2 id="install-title">Как установить</h2>
+      <p class="section-intro">Для первой настройки поставьте машину на стоянку и возьмите телефон на Android.</p>
+      <div class="install-layout">
+        <figure class="install-shot">
+          <img src="installer.jpg" width="697" height="1217" loading="lazy" decoding="async" alt="Экран установщика Lynk Hub на телефоне">
+        </figure>
+        <div>
+          <ol class="steps">
+            <li>Скачайте и установите <strong>Lynk Hub Installer</strong> на телефон.</li>
+            <li>Включите точку доступа на телефоне и подключите к ней машину по Wi-Fi.</li>
+            <li>На головном устройстве включите отладку по сети в настройках разработчика.</li>
+            <li>Откройте установщик, нажмите <strong>«Установить»</strong> и разрешите подключение на экране машины.</li>
+            <li>Откройте Lynk Hub на экране машины. Обновления хаба доступны прямо на головном устройстве.</li>
+          </ol>
+          <div class="actions">
+            <a class="button primary" href="https://reports.lynkhub.ru:8443/dl/LynkHubInstaller.apk">Скачать установщик для Android <span aria-hidden="true">↓</span></a>
+            <a class="button secondary" href="https://github.com/LynkhubApp/lynk-hub-releases/releases/latest/download/LynkHubInstaller.apk">Скачать с GitHub</a>
+          </div>
+        </div>
+      </div>
+      <details>
+        <summary>Как поставить другое приложение</summary>
+        <div class="details-content">
+          <p>В установщике откройте <strong>«Поставить другой APK»</strong> и выберите на телефоне файл приложения. Перед установкой можно проверить его название, версию и подпись.</p>
+          <img src="installer-apk.jpg" width="1080" height="702" loading="lazy" decoding="async" alt="Вкладка «Поставить другой APK» в установщике Lynk Hub">
+        </div>
+      </details>
+      <details>
+        <summary>Что работает без интернета</summary>
+        <p>Ярлыки, оконные режимы, спидометр, данные поездки и управление воспроизведением доступны без интернета. Сеть нужна для потоковой музыки, прогноза погоды, загрузки обложек, VPN, обновлений и отправки отчётов.</p>
+      </details>
+    </section>
+  </main>
 
-  <div class="card net">
-    <h3>Что работает без интернета</h3>
-    <p>Ярлыки, сплит, спидометр, поездка, звонки и управление музыкой работают всегда.</p>
-    <h3 style="margin-top:14px">Где нужен интернет</h3>
-    <p>VPN, обновлениям и отчётам об ошибках нужен интернет в машине — через её собственную связь или раздачу с телефона. Обложки треков тоже подгружаются из сети.</p>
-  </div>
-
-  <div class="side">
-  <img src="installer-apk.jpg" width="1080" height="702" alt="Вкладка «Поставить другой APK» в установщике Lynk Hub">
-  <div class="body">
-  <div class="card net">
-    <h3>Установка любых приложений в машину</h3>
-    <p>Установщик Lynk Hub умеет ставить в машину <b>любой APK</b>, не только сам Lynk Hub. На экране Flyme обычная установка приложений заблокирована, а установщик обходит это через отладку по Wi-Fi.</p>
-    <p style="margin-top:10px">Откройте вкладку <b>«Поставить другой APK»</b>, выберите файл приложения на телефоне — Навигатор, плеер, мессенджер, что угодно — и он встанет в машину. Перед установкой видно название, версию и подпись приложения.</p>
-  </div>
-  </div>
-  </div>
-
-  <h2 id="install">Как установить</h2>
-  <div class="side">
-  <img src="installer.jpg" width="697" height="1217" alt="Установщик Lynk Hub на телефоне">
-  <div class="body">
-  <ol class="steps">
-    <li>Скачайте на Android-телефон <b>Lynk Hub Installer</b> по кнопке выше и установите его. Если телефон покажет предупреждение Google Play Защиты или «Приложение не установлено» — нажмите <b>«Подробнее» → «Установить всё равно»</b>. Это обычная реакция Android на приложение, устанавливаемое не из магазина; Lynk Hub не содержит вредоносного кода.</li>
-    <li>Включите на телефоне точку доступа (раздачу интернета) и подключите к ней машину по Wi-Fi.</li>
-    <li>В машине включите отладку по сети в настройках разработчика.</li>
-    <li>Откройте установщик — он сам найдёт машину. Нажмите «Установить», а на экране машины разрешите отладку.</li>
-    <li>Готово: на экране машины появится иконка Lynk Hub. Дальше обновления приходят сами.</li>
-  </ol>
-  </div>
-  </div>
-
-  <footer>
-    <div class="links">
-      <a href="https://t.me/lynkhubapp"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.9 4.3 18.6 19.9c-.2 1.1-.9 1.4-1.8.9l-5-3.7-2.4 2.3c-.3.3-.5.5-1 .5l.4-5.1 9.2-8.3c.4-.4-.1-.6-.6-.2L6 13.5l-4.9-1.5c-1.1-.3-1.1-1.1.2-1.6l19.1-7.4c.9-.3 1.7.2 1.5 1.3z"/></svg>Канал в Telegram</a>
-      <a href="/donate"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>Поддержать проект</a>
-    </div>
-    <p>Lynk Hub — неофициальное приложение. Не связано с Lynk &amp; Co, Geely, Flyme или Яндексом; названия принадлежат их владельцам.</p>
-    <p>Приложение не собирает личные данные. Отчёты об ошибках отправляются без VIN, адресов и координат и только с разрешения владельца.</p>
+  <footer class="site-footer wrap">
+    <nav aria-label="Ссылки проекта">
+      <a href="https://t.me/lynkhubapp">Канал в Telegram</a>
+      <a href="https://github.com/LynkhubApp/lynk-hub-releases/releases">История обновлений</a>
+      <a href="/donate">Поддержать проект</a>
+    </nav>
+    <p>Lynk Hub — неофициальное приложение для Flyme. Названия и товарные знаки принадлежат их владельцам.</p>
+    <p>Диагностические отчёты отправляются только с разрешения владельца.</p>
   </footer>
-</div>
 </body>
 </html>
