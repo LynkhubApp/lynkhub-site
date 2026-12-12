@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>Установка Lynk Hub с iPhone</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="install.css">
+<style>
+  .preview{color:var(--accent);font-size:15px;font-weight:600;margin-bottom:8px}
+  .download{display:inline-flex;align-items:center;justify-content:center;gap:12px;padding:12px 18px;background:var(--accent);color:#15110a;text-decoration:none;border-radius:12px;font-size:16px;font-weight:650}
+  .download svg{width:20px;height:20px}
+  .phone-setup{margin-bottom:26px}
+  .phone-setup .muted{margin:10px 0 0}
+  .phone-code{font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border-radius:10px;background:var(--bg);margin:10px 0}
+  .steps li::marker{font-weight:600;color:var(--accent)}
+  .steps{gap:12px}
+  .card details{margin:15px 0 0;font-size:15px}
+  .card summary{color:var(--dim)}
+  @media(max-width:460px){.download{width:100%}.brand{padding:16px 0}.lead{margin-bottom:22px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="brand" href="/"><img src="/icon.svg" alt=""><span>Lynk Hub</span></a>
+  </header>
+  <main>
+    <p class="preview">Предварительная проверка</p>
+    <h1>Установка Lynk Hub с&nbsp;iPhone</h1>
+    <p class="lead">Установщик для iPhone ещё в разработке. Пока можно проверить, как работает iSH. Машина для этого не нужна.</p>
+    <section class="phone-setup" aria-labelledby="download-title">
+      <h2 id="download-title">Установите iSH Shell</h2>
+      <p>Это бесплатное приложение, в котором можно запускать команды на iPhone.</p>
+      <a class="download" href="https://apps.apple.com/ru/app/ish-shell/id1436902243" rel="noreferrer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+        Скачать iSH Shell в App Store
+      </a>
+      <p class="muted">После установки вернитесь на эту страницу.</p>
+    </section>
+    <section class="card" aria-labelledby="check-title">
+      <h2 id="check-title">Проверьте iSH</h2>
+      <p>Команда покажет, какие инструменты уже есть в iSH. Она ничего не скачивает и не меняет.</p>
+      <div class="actions">
+        <button id="copy" type="button" disabled>Скопировать команду</button>
+      </div>
+      <p class="status" id="status" role="status"></p>
+      <details>
+        <summary>Посмотреть команду</summary>
+        <pre class="phone-code"><code id="command">echo 'Проверка iSH'; for tool in wget curl python3 adb; do if command -v "$tool" &gt;/dev/null 2&gt;&amp;1; then echo "$tool — есть"; else echo "$tool — нет"; fi; done; echo 'Проверка завершена'</code></pre>
+      </details>
+      <section class="next-steps" aria-labelledby="steps-title">
+        <h3 id="steps-title">Что делать после копирования</h3>
+        <ol class="steps">
+          <li>Откройте <strong>iSH Shell</strong> на iPhone. Дождитесь строки с мигающим курсором.</li>
+          <li>Нажмите и удерживайте палец в окне iSH. В меню выберите <strong>«Вставить»</strong>. Если iPhone спросит разрешение на вставку, подтвердите её.</li>
+          <li>Нажмите <kbd>Ввод</kbd> или <kbd>Return</kbd> на клавиатуре iPhone.</li>
+          <li>Дождитесь строки <strong>«Проверка завершена»</strong>. Если рядом с каким-то названием стоит «нет», ничего устанавливать вручную пока не нужно.</li>
+        </ol>
+      </section>
+    </section>
+    <p class="note muted">На этом проверка закончена. Можно закрыть iSH.</p>
+  </main>
+  <footer><a href="/">На главную</a> · <a href="https://t.me/lynkhubapp">Канал в Telegram</a></footer>
+</div>
+<script>
+  const copy = document.querySelector('#copy');
+  const command = document.querySelector('#command');
+  const message = document.querySelector('#status');
+  copy.disabled = false;
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(command.textContent);
+      message.textContent = 'Команда скопирована. Теперь откройте iSH Shell.';
+    } catch {
+      command.closest('details').open = true;
+      window.getSelection().selectAllChildren(command);
+      message.textContent = 'Удерживайте палец на выделенной команде и нажмите «Скопировать».';
+    }
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,455 @@
+#!/bin/bash
+
+set -o pipefail
+umask 077
+
+readonly PACKAGE=dev.varakin.lynkhub
+readonly MIRROR=https://reports.lynkhub.ru:8443/dl
+readonly RELEASES=https://api.github.com/repos/LynkhubApp/lynk-hub-releases/releases/latest
+readonly TOOLS_VERSION=37.0.3
+readonly TOOLS_SHA256=df21339b9371fef9b19264404338dc686f59a88a1dce634b963da344909001d6
+readonly CACHE="$HOME/Library/Caches/LynkHubInstaller"
+
+run_dir=
+server_pid=
+adb_process=()
+adb=
+target=
+bold=
+heading=
+success=
+reset=
+if [[ -t 1 && "${TERM:-dumb}" != dumb && -z "${NO_COLOR+x}" ]]; then
+    bold=$'\033[1m'
+    heading=$'\033[1;34m'
+    success=$'\033[1;32m'
+    reset=$'\033[0m'
+fi
+
+fail() {
+    printf '\nОшибка. %s\n' "$*" >&2
+    exit 1
+}
+
+cleanup() {
+    if [[ -n "$server_pid" ]]; then
+        kill "$server_pid" 2>/dev/null || true
+        wait "$server_pid" 2>/dev/null || true
+    fi
+    if [[ -n "$run_dir" ]]; then
+        /bin/rm -rf -- "$run_dir"
+    fi
+}
+
+confirm() {
+    local reply
+    printf '\n%s%s%s [y/N] ' "$bold" "$1" "$reset"
+    IFS= read -r reply || return 1
+    case "$reply" in
+        д|Д|да|Да|ДА|y|Y|yes|YES) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+valid_ip() {
+    local ip="$1" a b c d
+    [[ "$ip" =~ ^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$ ]] || return 1
+    IFS=. read -r a b c d <<< "$ip"
+    (( a <= 255 && b <= 255 && c <= 255 && d <= 255 )) || return 1
+    (( a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) ))
+}
+
+normalize_target() {
+    local ip="${1%%:*}" port=5555
+    [[ "$1" != *:* ]] || port="${1#*:}"
+    valid_ip "$ip" || return 1
+    [[ "$port" == 5555 || "$port" == 5556 ]] || return 1
+    printf '%s:%s\n' "$ip" "$port"
+}
+
+download() {
+    /usr/bin/curl -q -fsSL --proto '=https' --proto-redir '=https' \
+        --connect-timeout 8 --max-time 120 --retry 1 --max-filesize "$3" --output "$2" "$1"
+}
+
+sha256() {
+    LC_ALL=C /usr/bin/shasum -a 256 "$1" | /usr/bin/awk '{ print $1 }'
+}
+
+json() {
+    /usr/bin/plutil -extract "$2" raw -o - -- "$1" 2>/dev/null
+}
+
+ensure_adb() {
+    local installed_version
+    adb="$(type -P adb)"
+    if [[ -n "$adb" ]]; then
+        installed_version="$("$adb" version 2>/dev/null |
+            /usr/bin/awk '$1 == "Version" { sub(/-.*/, "", $2); print $2 }')"
+        if [[ "$installed_version" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]] &&
+            (( 10#${BASH_REMATCH[1]} >= 37 )); then
+            return
+        fi
+    fi
+    adb="$CACHE/adb-$TOOLS_VERSION"
+    if [[ -f "$adb" && ! -L "$adb" ]] && "$adb" version >/dev/null 2>&1; then
+        return
+    fi
+
+    printf '\nСкачиваю необходимые инструменты Google…\n'
+    local archive="$run_dir/platform-tools.zip" binary="$run_dir/adb"
+    download "https://dl.google.com/android/repository/platform-tools_r${TOOLS_VERSION}-darwin.zip" \
+        "$archive" 30000000 || fail 'Не удалось скачать инструменты Google. Проверьте подключение к интернету.'
+    [[ "$(sha256 "$archive")" == "$TOOLS_SHA256" ]] || fail 'Не удалось проверить скачанные инструменты.'
+    /usr/bin/unzip -p "$archive" platform-tools/adb > "$binary" ||
+        fail 'Не удалось распаковать инструменты.'
+    /bin/chmod 700 "$binary" && "$binary" version >/dev/null 2>&1 ||
+        fail 'Скачанные инструменты не запускаются на этом Mac.'
+    [[ ! -e "$adb" || ( -f "$adb" && ! -L "$adb" ) ]] || fail 'Не удалось сохранить инструменты.'
+    /bin/mv -f -- "$binary" "$adb" || fail 'Не удалось сохранить инструменты.'
+}
+
+discover_targets() {
+    local iface ip mask
+    iface="$(LC_ALL=C /usr/sbin/networksetup -listallhardwareports |
+        /usr/bin/awk '/^Hardware Port: (Wi-Fi|AirPort)$/ { getline; print $2; exit }')"
+    if [[ -n "$iface" ]]; then ip="$(/usr/sbin/ipconfig getifaddr "$iface" 2>/dev/null)"; fi
+    if ! valid_ip "$ip"; then
+        iface="$(/sbin/route -n get default 2>/dev/null | /usr/bin/awk '/interface:/ { print $2; exit }')"
+        [[ "$iface" =~ ^en[0-9]+$ ]] || return
+        ip="$(/usr/sbin/ipconfig getifaddr "$iface" 2>/dev/null)"
+        valid_ip "$ip" || return
+    fi
+    mask="$(/sbin/ifconfig "$iface" | /usr/bin/awk -v ip="$ip" '$1=="inet" && $2==ip {print $4; exit}')"
+    [[ "$mask" =~ ^0x[0-9a-f]{8}$ ]] || return
+
+    # Probe the directly attached private network, bounded to at most one /24.
+    # An ADB greeting can be recognized without creating an authorization prompt.
+    LC_ALL=C /usr/bin/perl - "$ip" "$mask" <<'PERL' | /usr/bin/sort -ut: -k1,1 -k2,2n
+use strict;
+use warnings;
+use Socket qw(inet_aton inet_ntoa);
+use IO::Socket::INET;
+
+my ($address, $netmask) = @ARGV;
+my $ip = unpack('N', inet_aton($address));
+my $mask = hex($netmask) | 0xffffff00;
+my $network = $ip & $mask;
+my $broadcast = $network | (0xffffffff ^ $mask);
+my $banner = "host::\0";
+my $hello = pack('V6', 0x4e584e43, 0x01000000, 4096, length($banner),
+    unpack('%32C*', $banner), 0x4e584e43 ^ 0xffffffff) . $banner;
+my @workers;
+
+for my $slot (0 .. 31) {
+    my $pid = fork();
+    next if !defined $pid;
+    if ($pid) {
+        push @workers, $pid;
+        next;
+    }
+    for (my $candidate = $network + 1 + $slot; $candidate < $broadcast; $candidate += 32) {
+        next if $candidate == $ip;
+        my $host = inet_ntoa(pack('N', $candidate));
+        for my $port (5555, 5556) {
+            my $is_adb = eval {
+                local $SIG{ALRM} = sub { die "timeout\n" };
+                alarm 1;
+                my $socket = IO::Socket::INET->new(PeerAddr => $host, PeerPort => $port,
+                    Proto => 'tcp', Timeout => 1);
+                my $header = '';
+                $socket && syswrite($socket, $hello) == length($hello)
+                    && read($socket, $header, 4) == 4 && $header =~ /^(?:CNXN|AUTH|STLS)$/;
+            };
+            alarm 0;
+            if ($is_adb) {
+                print "$host:$port\n";
+                last;
+            }
+        }
+    }
+    exit 0;
+}
+waitpid($_, 0) for @workers;
+PERL
+}
+
+prompt_for_target() {
+    local input
+    printf '\n%sВведите IP-адрес экрана машины%s\n' "$bold" "$reset"
+    printf 'Порт подберётся автоматически. Enter без адреса — отмена.\n'
+    while true; do
+        printf '> '
+        IFS=$' \t\r' read -r input || return 1
+        [[ -n "$input" ]] || return 1
+        if target="$(normalize_target "$input")"; then
+            return 0
+        fi
+        printf 'Проверьте адрес и введите его ещё раз. Например, 192.168.1.25\n'
+    done
+}
+
+choose_target() {
+    local candidate selection
+    local -a candidates=()
+    if [[ -n "$1" ]]; then
+        if target="$(normalize_target "$1")"; then
+            return 0
+        fi
+        printf '\nВ команде указан некорректный адрес.\n'
+        prompt_for_target
+        return
+    fi
+    printf '\nИщу экран машины в локальной сети…\n'
+    while IFS= read -r candidate; do
+        [[ -n "$candidate" ]] && candidates+=("$candidate")
+    done < <(discover_targets)
+
+    case "${#candidates[@]}" in
+        0) printf 'Экран машины не найден. Проверьте, что Mac и экран подключены к одной сети.\n' ;;
+        1) target="${candidates[0]}"; return ;;
+        *)
+            printf 'Найдено несколько экранов. Выберите водительский.\n'
+            for selection in "${!candidates[@]}"; do
+                printf '  %s. %s\n' "$((selection + 1))" "${candidates[$selection]}"
+            done
+            printf 'Номер нужного устройства или Enter для ввода IP. '
+            IFS= read -r selection || return 1
+            if [[ "$selection" =~ ^[1-9][0-9]{0,2}$ ]] && (( selection <= ${#candidates[@]} )); then
+                target="${candidates[$((selection - 1))]}"
+                return
+            fi
+            [[ -z "$selection" ]] || fail 'Нет устройства с таким номером. Запустите команду снова.'
+            ;;
+    esac
+    prompt_for_target
+}
+
+adb_command() {
+    local seconds="$1"
+    shift
+    kill -0 "$server_pid" 2>/dev/null || return 1
+    LC_ALL=C /usr/bin/perl -e 'alarm shift; exec @ARGV or die "exec: $!"' \
+        "$seconds" "${adb_process[@]}" "$@"
+}
+
+device() {
+    local seconds="$1"
+    shift
+    adb_command "$seconds" -s "$target" "$@"
+}
+
+start_adb() {
+    # Keep keys, transports and the server socket separate from the user's ADB.
+    local socket="$run_dir/s" adb_state="$run_dir/adb-state" attempt
+    /bin/mkdir -m 700 "$adb_state" ||
+        fail 'Не удалось подготовить подключение к экрану машины.'
+    # The child process gets its own home because ADB stores its key in .android there.
+    adb_process=(/usr/bin/env -i "HOME=$adb_state" "TMPDIR=$run_dir"
+        "ANDROID_ADB_LOG_PATH=$run_dir/adb-client.log" "ADB_SERVER_SOCKET=localfilesystem:$socket"
+        ADB_USB=0 ADB_EMU=0 ADB_MDNS_AUTO_CONNECT=0 LC_ALL=C "$adb")
+    "${adb_process[@]}" -L "localfilesystem:$socket" --one-device lynkhub-network-only server nodaemon \
+        > "$run_dir/adb.log" 2>&1 &
+    server_pid=$!
+    for ((attempt=0; attempt<50; attempt++)); do
+        [[ -S "$socket" ]] && return
+        kill -0 "$server_pid" 2>/dev/null || break
+        /bin/sleep 0.1
+    done
+    fail 'Не удалось запустить инструмент подключения.'
+}
+
+adb_connection_pending() {
+    [[ "$1" == 'connected to '* || "$1" == 'already connected to '* ||
+        "$1" == 'failed to authenticate to '* ]]
+}
+
+connect_target() {
+    local result ip
+    printf '\nПодключаюсь к экрану машины (%s).\n' "$target"
+    printf 'Если появится запрос на экране машины, нажмите «Разрешить».\n'
+    result="$(adb_command 12 connect "$target" 2>&1)"
+    if ! adb_connection_pending "$result" && [[ "$target" == *:5555 ]]; then
+        ip="${target%:*}"
+        target="$ip:5556"
+        result="$(adb_command 12 connect "$target" 2>&1)"
+    fi
+    if ! adb_connection_pending "$result"; then
+        printf '\nНе удалось подключиться к экрану машины.\n'
+        printf 'Проверьте, что Mac и экран в одной сети, а на экране включена отладка по сети.\n'
+        return 1
+    fi
+    if ! adb_command 45 -s "$target" wait-for-device >/dev/null 2>&1; then
+        adb_command 5 disconnect "$target" >/dev/null 2>&1 || true
+        printf '\nЭкран машины не подтвердил подключение.\n'
+        printf 'При повторной попытке нажмите «Разрешить», если экран покажет запрос.\n'
+        return 1
+    fi
+}
+
+connect_with_retry() {
+    local requested="$target" choice
+    until connect_target; do
+        target="$requested"
+        printf '\n%sЧто дальше?%s\n' "$bold" "$reset"
+        printf '  1. Попробовать снова (%s)\n' "${requested%:*}"
+        printf '  2. Ввести другой IP-адрес\n'
+        printf '  0. Выйти\n'
+        while true; do
+            printf '> '
+            IFS=$' \t\r' read -r choice || return 1
+            case "$choice" in
+                1) break ;;
+                2)
+                    prompt_for_target || return 1
+                    requested="$target"
+                    break
+                    ;;
+                0|'') return 1 ;;
+                *) printf 'Введите 1, 2 или 0.\n' ;;
+            esac
+        done
+    done
+    return 0
+}
+
+validate_release() {
+    [[ "$release_code" =~ ^[1-9][0-9]{0,8}$ && "$release_sha" =~ ^[a-f0-9]{64}$ &&
+        "$release_name" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]
+}
+
+load_release() {
+    local meta="$run_dir/release.json" name index body
+    if download "$MIRROR/latest.json" "$meta" 1048576 2>/dev/null; then
+        release_name="$(json "$meta" hub.versionName)"
+        release_code="$(json "$meta" hub.versionCode)"
+        release_sha="$(json "$meta" hub.sha256)"
+        release_url="$(json "$meta" hub.url)"
+        if [[ "$release_url" == "$MIRROR/LynkHub.apk" ]] && validate_release; then
+            return
+        fi
+    fi
+
+    download "$RELEASES" "$meta" 2097152 ||
+        fail 'Не удалось получить сведения об официальном релизе Lynk Hub.'
+    name="$(json "$meta" tag_name)"
+    release_name="${name#v}"
+    body="$(json "$meta" body)"
+    release_code="$(printf '%s\n' "$body" | /usr/bin/awk 'NR==1 && $1=="versionCode:" { print $2 }')"
+    for ((index=0; index<64; index++)); do
+        name="$(json "$meta" "assets.$index.name")" || break
+        [[ "$name" == LynkHub.apk ]] || continue
+        release_url="$(json "$meta" "assets.$index.browser_download_url")"
+        release_sha="$(json "$meta" "assets.$index.digest")"
+        release_sha="${release_sha#sha256:}"
+        [[ "$release_url" == "https://github.com/LynkhubApp/lynk-hub-releases/releases/download/v$release_name/LynkHub.apk" ]] &&
+            validate_release || fail 'В официальном релизе нет корректной контрольной суммы APK.'
+        return 0
+    done
+    fail 'В официальном релизе нет файла LynkHub.apk.'
+}
+
+active_user() {
+    device 10 shell am get-current-user | /usr/bin/tr -d '\r'
+}
+
+installed_path() {
+    device 10 shell pm path --user "$profile" "$PACKAGE" |
+        /usr/bin/tr -d '\r' | /usr/bin/sed -n 's/^package://p'
+}
+
+installed_code() {
+    device 15 shell dumpsys package "$PACKAGE" |
+        /usr/bin/awk '/^[[:space:]]*versionCode=/ && !found {
+            split($1, parts, "="); print parts[2]; found=1
+        }'
+}
+
+verify_installation() {
+    local path
+    [[ "$(installed_code)" == "$release_code" ]] || return 1
+    path="$(installed_path)" || return 1
+    [[ "$path" =~ ^/[A-Za-z0-9._/=~+-]+\.apk$ ]] || return 1
+    device 90 pull "$path" "$run_dir/installed.apk" >/dev/null 2>&1 || return 1
+    [[ "$(sha256 "$run_dir/installed.apk")" == "$release_sha" ]]
+}
+
+install_release() {
+    local model role current output
+    model="$(device 10 shell getprop ro.product.model | /usr/bin/tr -d '\r')" || fail 'Не удалось определить модель экрана машины.'
+    role="$(device 10 shell getprop ro.vendor.dhu | /usr/bin/tr -d '\r')" || fail 'Не удалось определить роль экрана.'
+    [[ "$model" == L946 && "$role" == 1 ]] || fail 'Выберите водительский экран L946.'
+    profile="$(active_user)" || fail 'Не удалось определить активный профиль на экране машины.'
+    [[ "$profile" =~ ^(0|[1-9][0-9]{0,5})$ ]] || fail 'Не удалось определить активный профиль на экране машины.'
+    load_release
+
+    current="$(installed_code)" || fail 'Не удалось проверить установленную версию Lynk Hub.'
+    if [[ -n "$current" ]]; then
+        [[ "$current" =~ ^[1-9][0-9]{0,8}$ ]] || fail 'Не удалось прочитать номер установленной версии.'
+        if (( current > release_code )); then
+            fail 'На экране машины уже стоит более новая версия Lynk Hub. Она сохранена.'
+        fi
+        if (( current == release_code )) && verify_installation; then
+            printf '\n%sLynk Hub %s (%s) уже установлен.%s\n' "$success" "$release_name" "$release_code" "$reset"
+            return
+        fi
+    fi
+    printf '\n%sПроверьте экран перед установкой%s\n' "$heading" "$reset"
+    printf 'Экран машины    %s (%s)\n' "$model" "$target"
+    printf 'Версия Lynk Hub %s (%s)\n' "$release_name" "$release_code"
+    confirm 'Установить Lynk Hub на этот экран?' || { printf 'Установка отменена.\n'; return; }
+    printf '\nСкачиваю и проверяю Lynk Hub…\n'
+    download "$release_url" "$run_dir/LynkHub.apk" 150000000 || fail 'Не удалось скачать APK Lynk Hub.'
+    [[ "$(sha256 "$run_dir/LynkHub.apk")" == "$release_sha" ]] || fail 'Контрольная сумма APK Lynk Hub не совпала.'
+    [[ "$(active_user)" == "$profile" ]] || fail 'Активный профиль сменился. Запустите установку заново.'
+    output="$(device 180 install --user "$profile" -r "$run_dir/LynkHub.apk" 2>&1)" ||
+        fail 'Экран машины не подтвердил установку. Проверьте, что экран включен и соединение работает, затем повторите.'
+    [[ "$output" == *Success* ]] || fail 'Экран машины не подтвердил установку Lynk Hub.'
+    verify_installation || fail 'Не удалось подтвердить версию или контрольную сумму Lynk Hub на экране машины.'
+    if device 15 shell am start --user "$profile" -n "$PACKAGE/.MainActivity" > "$run_dir/launch.log" 2>&1 &&
+        /usr/bin/grep -q '^Starting: Intent' "$run_dir/launch.log" &&
+        ! /usr/bin/grep -q '^Error' "$run_dir/launch.log"; then
+        printf '\n%sLynk Hub %s (%s) установлен и запущен.%s\n' "$success" "$release_name" "$release_code" "$reset"
+    else
+        printf '\n%sLynk Hub %s (%s) установлен.%s\nОткройте его на экране машины.\n' "$success" "$release_name" "$release_code" "$reset"
+    fi
+}
+
+main() {
+    local mac ip="${1:-}"
+    local release_name release_code release_sha release_url profile
+    if [[ "$ip" == --help || "$ip" == -h ]]; then
+        printf 'Использование: %s [IPv4[:порт]]\n' "${0##*/}"
+        return
+    fi
+    (( $# <= 1 )) || fail 'Допустим один аргумент: локальный IP-адрес экрана машины.'
+    mac="$(/usr/bin/sw_vers -productVersion 2>/dev/null)" || fail 'Нужен Mac с macOS 14 или новее.'
+    [[ "${mac%%.*}" =~ ^[0-9]+$ ]] && (( ${mac%%.*} >= 14 )) || fail 'Нужна macOS 14 Sonoma или новее.'
+    [[ "$EUID" != 0 ]] || fail 'Запустите команду из обычного Терминала без sudo.'
+    [[ -t 0 ]] || fail 'Запустите команду в Терминале, где можно ответить на вопросы.'
+    printf '\n%sУстановка Lynk Hub с Mac%s\n\n' "$heading" "$reset"
+    if [[ -n "$ip" ]]; then
+        printf '• Подключусь к экрану машины по указанному адресу.\n'
+    else
+        printf '• Поищу экран машины в локальной сети.\n'
+    fi
+    printf '• При необходимости скачаю инструменты Google.\n'
+    printf '  Папка для файлов — ~/%s\n' "${CACHE#"$HOME"/}"
+    printf '• Перед установкой покажу выбранный экран.\n'
+    confirm 'Продолжить?' || { printf 'Запуск отменен.\n'; return; }
+
+    [[ ! -L "$CACHE" ]] && /bin/mkdir -p -- "$CACHE" || fail 'Не удалось создать папку установщика.'
+    run_dir="$(/usr/bin/mktemp -d "$CACHE/run.XXXXXXXX")" || fail 'Не удалось создать рабочую папку.'
+    trap cleanup EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    trap 'exit 129' HUP
+
+    choose_target "$ip" || { printf 'Запуск отменен.\n'; return; }
+    ensure_adb
+    start_adb
+    connect_with_retry || { printf '\nПодключение отменено.\n'; return; }
+    install_release
+}
+
+main "$@"

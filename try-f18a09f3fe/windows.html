@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>Установка Lynk Hub с Windows</title>
+<meta name="description" content="Как установить или обновить Lynk Hub на экране Lynk &amp; Co 900 с Windows.">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="install.css">
+
+</head>
+<body data-platform="windows">
+<div class="wrap">
+  <header>
+    <a class="brand" href="/"><img src="/icon.svg" alt=""><span>Lynk Hub</span></a>
+  </header>
+  <main>
+    <h1>Установка Lynk Hub с Windows</h1>
+    <p class="lead">Для водительского экрана L946 и компьютера с Windows 10 или 11.</p>
+
+    <p class="setup">Включите точку доступа на телефоне. Подключите к её Wi‑Fi компьютер и экран машины. Если оба уже подключены к одной сети, используйте её. На экране машины включите отладку по сети.</p>
+
+    <section class="card" aria-labelledby="command-heading">
+      <h2 id="command-heading">Команда для Windows PowerShell</h2>
+      <details>
+        <summary>Указать IP вручную</summary>
+        <p id="address-hint">Оставьте поле пустым, чтобы установщик сам нашёл экран машины. Если поиск не сработал, узнать адрес вручную можно через точку доступа машины.</p>
+        <ol class="address-steps">
+          <li>На экране машины нажмите значок автомобиля на нижней панели. Откройте «Подключение» → «Точка доступа Wi‑Fi в автомобиле» (In-car hotspot) и включите её.</li>
+          <li>На компьютере подключитесь к сети машины. Название и пароль показаны на экране машины.</li>
+          <li>В Windows откройте «Пуск», наберите «Командная строка» и нажмите Enter. Введите ipconfig и нажмите Enter. В разделе Wi‑Fi найдите «Основной шлюз» и скопируйте его адрес в поле ниже.</li>
+        </ol>
+        <p>Для скачивания инструментов и Lynk Hub нужен интернет на компьютере.</p>
+        <label for="address">IP экрана машины</label>
+        <input id="address" type="text" inputmode="decimal" placeholder="192.168.1.25" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="21" aria-describedby="address-hint address-error">
+        <p id="address-error" class="error" aria-live="polite"></p>
+      </details>
+
+      <textarea id="command" aria-labelledby="command-heading" readonly rows="4" spellcheck="false"></textarea>
+      <div class="actions">
+        <button id="copy" type="button" disabled>Скопировать команду</button>
+        <button id="view-script" class="secondary" type="button" aria-haspopup="dialog">Посмотреть скрипт</button>
+      </div>
+      <p class="status" id="status" role="status"></p>
+      <section class="next-steps" aria-labelledby="next-steps-title">
+        <h3 id="next-steps-title">Что делать после копирования</h3>
+        <ol class="steps">
+          <li>Откройте меню «Пуск», наберите «Windows PowerShell» и нажмите <kbd>Enter</kbd>.</li>
+          <li>Щёлкните в открывшемся окне PowerShell. Нажмите <kbd>Ctrl</kbd> + <kbd>V</kbd>, чтобы вставить команду, затем <kbd>Enter</kbd>.</li>
+          <li>На вопрос «Продолжить?» введите <kbd>y</kbd> и нажмите <kbd>Enter</kbd>. Установщик поищет машину и скачает необходимые инструменты, если их ещё нет на <span>компьютере</span>.</li>
+          <li>Если на экране машины появится запрос на отладку, нажмите «Разрешить». Затем проверьте в <span>PowerShell</span>, какой экран выбран. На вопрос об установке снова ответьте <kbd>y</kbd> и нажмите <kbd>Enter</kbd>.</li>
+        </ol>
+      </section>
+      <noscript><p class="note">Включите JavaScript в браузере, чтобы сформировать команду.</p></noscript>
+    </section>
+
+    <p class="note muted">Дождитесь сообщения о результате в <span>PowerShell</span>. Для запуска достаточно обычных прав пользователя.</p>
+    <dialog id="script-dialog" class="script-dialog" aria-labelledby="script-title">
+      <h2 id="script-title">Скрипт установщика</h2>
+      <p class="muted">Это файл, который команда скачивает и запускает в <span>PowerShell</span>.</p>
+      <p id="script-status" class="status" role="status"></p>
+      <pre class="script-code" tabindex="0" aria-label="Код скрипта" hidden><code id="script-code"></code></pre>
+      <form method="dialog" class="actions">
+        <button class="secondary" autofocus>Закрыть</button>
+        <a id="source" href="install-lynk-hub-windows-v1.ps1" download>Скачать скрипт (.ps1)</a>
+      </form>
+    </dialog>
+  </main>
+  <footer><a href="/">На главную</a> · <a href="https://t.me/lynkhubapp">Канал в Telegram</a></footer>
+</div>
+<script src="install.js"></script>
+</body>
+</html>
