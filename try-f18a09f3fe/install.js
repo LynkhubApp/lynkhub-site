@@ -1,3 +1,4 @@
+const iphone = document.body.dataset.platform === "iphone";
 const windows = document.body.dataset.platform === "windows";
 const scriptName = document.querySelector("#source").getAttribute("href");
 const loopback = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
@@ -62,6 +63,18 @@ function windowsCommand(address) {
   ].join(' ');
 }
 
+function iphoneCommand(target) {
+  const sha = source.dataset.sha256;
+  return [
+    '( f=$(mktemp) || exit 1;',
+    'trap \'rm -f "$f"\' EXIT;',
+    'if wget -q -T 45 -O "$f" ' + scriptUrl.href + ' &&',
+    'echo "' + sha + '  $f" | sha256sum -c - >/dev/null 2>&1;',
+    'then sh "$f"' + target + ';',
+    'else echo "Не удалось загрузить или проверить установщик. Обновите страницу и скопируйте команду заново."; fi )'
+  ].join(' ');
+}
+
 function updateCommand() {
   const value = address.value.trim();
   const invalid = Boolean(value) && !validDeviceAddress(value);
@@ -71,7 +84,7 @@ function updateCommand() {
   status.textContent = '';
 
   const target = value ? " '" + value + "'" : '';
-  command.value = invalid ? '' : windows ? windowsCommand(value) : [
+  command.value = invalid ? '' : iphone ? iphoneCommand(target) : windows ? windowsCommand(value) : [
     '( file=$(/usr/bin/mktemp -t lynkhub-install)',
     'trap \'/bin/rm -f -- "$file"\' EXIT',
     '/usr/bin/curl --disable --fail --silent --show-error --proto \'=' + protocol + '\' --output "$file" \'' + scriptUrl.href + '\'',
@@ -85,11 +98,16 @@ copy.addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(currentCommand);
     if (command.value === currentCommand) {
-      status.textContent = 'Команда скопирована.';
+      status.textContent = iphone ? 'Команда скопирована. Теперь откройте iSH Shell.' : 'Команда скопирована.';
     }
   } catch {
+    if (iphone) command.closest('details').open = true;
     command.focus();
     command.select();
+    if (iphone) {
+      status.textContent = 'Удерживайте палец на команде и нажмите «Скопировать».';
+      return;
+    }
     status.textContent = windows
       ? 'Команда выделена. Нажмите Ctrl+C, чтобы скопировать.'
       : 'Команда выделена. Нажмите ⌘C, чтобы скопировать.';

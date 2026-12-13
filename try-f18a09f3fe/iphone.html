@@ -13,72 +13,90 @@
   .download svg{width:20px;height:20px}
   .phone-setup{margin-bottom:26px}
   .phone-setup .muted{margin:10px 0 0}
-  .phone-code{font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border-radius:10px;background:var(--bg);margin:10px 0}
+  .phone-setup .steps{margin:18px 0}
   .steps li::marker{font-weight:600;color:var(--accent)}
   .steps{gap:12px}
-  .card details{margin:15px 0 0;font-size:15px}
-  .card summary{color:var(--dim)}
-  @media(max-width:460px){.download{width:100%}.brand{padding:16px 0}.lead{margin-bottom:22px}}
+  .card details{margin:12px 0}
+  #command{min-height:6em;font-size:14px}
+  .card .command-preview{margin:16px 0 0}
+  .command-preview summary{font-size:15px;color:var(--dim)}
+  .command-preview textarea{margin-top:10px}
+  @media(max-width:460px){.download{width:100%}.brand{padding:16px 0}.lead{margin-bottom:20px}}
 </style>
 </head>
-<body>
+<body data-platform="iphone">
 <div class="wrap">
   <header>
     <a class="brand" href="/"><img src="/icon.svg" alt=""><span>Lynk Hub</span></a>
   </header>
   <main>
-    <p class="preview">Предварительная проверка</p>
+    <p class="preview">Тестовая версия</p>
     <h1>Установка Lynk Hub с&nbsp;iPhone</h1>
-    <p class="lead">Установщик для iPhone ещё в разработке. Пока можно проверить, как работает iSH. Машина для этого не нужна.</p>
+    <p class="lead">Установка и обновление на водительском экране L946. Понадобятся iPhone с интернетом и бесплатное приложение iSH Shell.</p>
     <section class="phone-setup" aria-labelledby="download-title">
-      <h2 id="download-title">Установите iSH Shell</h2>
-      <p>Это бесплатное приложение, в котором можно запускать команды на iPhone.</p>
+      <h2 id="download-title">Подготовьте iPhone и экран машины</h2>
+      <p>Если iSH Shell уже установлен, переходите к настройке связи.</p>
       <a class="download" href="https://apps.apple.com/ru/app/ish-shell/id1436902243" rel="noreferrer">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
         Скачать iSH Shell в App Store
       </a>
       <p class="muted">После установки вернитесь на эту страницу.</p>
+      <ol class="steps">
+        <li>На iPhone откройте «Настройки» → «Режим модема» и включите <strong>«Разрешать другим»</strong>. Оставьте этот экран открытым до подключения машины.</li>
+        <li>На экране машины подключитесь к Wi‑Fi вашего iPhone. Пароль указан в настройках режима модема. Включите на экране машины отладку по сети.</li>
+      </ol>
     </section>
-    <section class="card" aria-labelledby="check-title">
-      <h2 id="check-title">Проверьте iSH</h2>
-      <p>Команда покажет, какие инструменты уже есть в iSH. Она ничего не скачивает и не меняет.</p>
+    <section class="card" aria-labelledby="command-heading">
+      <h2 id="command-heading">Команда для iSH</h2>
+      <p>Установщик сам поищет экран машины. Перед установкой он попросит подтверждение.</p>
+      <details>
+        <summary>Указать IP вручную</summary>
+        <p id="address-hint">Если поиск не сработал, попробуйте подключить iPhone к точке доступа машины.</p>
+        <ol class="address-steps">
+          <li>На экране машины нажмите значок автомобиля на нижней панели. Откройте «Подключение» → «Точка доступа Wi‑Fi в автомобиле» и включите её.</li>
+          <li>На iPhone откройте «Настройки» → «Wi‑Fi» и подключитесь к сети машины. Название и пароль показаны на экране машины.</li>
+          <li>Нажмите ⓘ рядом с названием этой сети. В разделе «Адрес IPv4» найдите «Маршрутизатор» и введите его адрес ниже.</li>
+        </ol>
+        <p>Во время установки на iPhone должен работать интернет.</p>
+        <label for="address">IP экрана машины</label>
+        <input id="address" type="text" inputmode="decimal" placeholder="192.168.1.25" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="21" aria-describedby="address-hint address-error">
+        <p id="address-error" class="error" aria-live="polite"></p>
+      </details>
+
       <div class="actions">
         <button id="copy" type="button" disabled>Скопировать команду</button>
+        <button id="view-script" class="secondary" type="button" aria-haspopup="dialog">Посмотреть скрипт</button>
       </div>
       <p class="status" id="status" role="status"></p>
-      <details>
+      <details class="command-preview">
         <summary>Посмотреть команду</summary>
-        <pre class="phone-code"><code id="command">echo 'Проверка iSH'; for tool in wget curl python3 adb; do if command -v "$tool" &gt;/dev/null 2&gt;&amp;1; then echo "$tool — есть"; else echo "$tool — нет"; fi; done; echo 'Проверка завершена'</code></pre>
+        <textarea id="command" aria-labelledby="command-heading" readonly rows="6" spellcheck="false"></textarea>
       </details>
       <section class="next-steps" aria-labelledby="steps-title">
         <h3 id="steps-title">Что делать после копирования</h3>
         <ol class="steps">
-          <li>Откройте <strong>iSH Shell</strong> на iPhone. Дождитесь строки с мигающим курсором.</li>
-          <li>Нажмите и удерживайте палец в окне iSH. В меню выберите <strong>«Вставить»</strong>. Если iPhone спросит разрешение на вставку, подтвердите её.</li>
-          <li>Нажмите <kbd>Ввод</kbd> или <kbd>Return</kbd> на клавиатуре iPhone.</li>
-          <li>Дождитесь строки <strong>«Проверка завершена»</strong>. Если рядом с каким-то названием стоит «нет», ничего устанавливать вручную пока не нужно.</li>
+          <li>Откройте <strong>iSH Shell</strong>. Нажмите и удерживайте палец в окне приложения, затем выберите <strong>«Вставить»</strong>. Если iPhone спросит разрешение на вставку, подтвердите её.</li>
+          <li>Нажмите <kbd aria-label="Ввод">↵</kbd> в правом нижнем углу клавиатуры. На вопрос «Продолжить?» введите латинскую <kbd>y</kbd> и снова нажмите <kbd aria-label="Ввод">↵</kbd>.</li>
+          <li>При первом запуске iSH скачает необходимые инструменты. Это может занять несколько минут. Оставьте приложение открытым и разрешите доступ к локальной сети, если iPhone об этом попросит.</li>
+          <li>Если на экране машины появится запрос на отладку, нажмите <strong>«Разрешить»</strong>. Проверьте в iSH, какой экран выбран. Чтобы подтвердить установку или обновление, введите <kbd>y</kbd> и нажмите <kbd aria-label="Ввод">↵</kbd>.</li>
         </ol>
       </section>
+      <noscript><p class="note">Включите JavaScript в браузере, чтобы сформировать команду.</p></noscript>
     </section>
-    <p class="note muted">На этом проверка закончена. Можно закрыть iSH.</p>
+    <p class="note muted">Не блокируйте iPhone, пока iSH не сообщит о результате.</p>
+    <dialog id="script-dialog" class="script-dialog" aria-labelledby="script-title">
+      <h2 id="script-title">Скрипт установщика</h2>
+      <p class="muted">Это файл, который команда скачивает и запускает в iSH.</p>
+      <p id="script-status" class="status" role="status"></p>
+      <pre class="script-code" tabindex="0" aria-label="Код скрипта" hidden><code id="script-code"></code></pre>
+      <form method="dialog" class="actions">
+        <button class="secondary" autofocus>Закрыть</button>
+        <a id="source" data-sha256="5c55e65df8b02d6f31f8f3de07308436d4f8bee6cb6cbe3116b0ba39e403b855" href="install-lynk-hub-iphone-v1.sh" download>Скачать скрипт (.sh)</a>
+      </form>
+    </dialog>
   </main>
   <footer><a href="/">На главную</a> · <a href="https://t.me/lynkhubapp">Канал в Telegram</a></footer>
 </div>
-<script>
-  const copy = document.querySelector('#copy');
-  const command = document.querySelector('#command');
-  const message = document.querySelector('#status');
-  copy.disabled = false;
-  copy.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(command.textContent);
-      message.textContent = 'Команда скопирована. Теперь откройте iSH Shell.';
-    } catch {
-      command.closest('details').open = true;
-      window.getSelection().selectAllChildren(command);
-      message.textContent = 'Удерживайте палец на выделенной команде и нажмите «Скопировать».';
-    }
-  });
-</script>
+<script src="install.js?iphone=1"></script>
 </body>
 </html>
