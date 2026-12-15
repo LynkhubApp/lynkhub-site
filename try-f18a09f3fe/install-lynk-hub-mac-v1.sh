@@ -12,6 +12,7 @@ readonly CACHE="$HOME/Library/Caches/LynkHubInstaller"
 
 run_dir=
 server_pid=
+progress_pid=
 adb_process=()
 adb=
 target=
@@ -26,12 +27,55 @@ if [[ -t 1 && "${TERM:-dumb}" != dumb && -z "${NO_COLOR+x}" ]]; then
     reset=$'\033[0m'
 fi
 
+stop_progress() {
+    if [[ -n "$progress_pid" ]]; then
+        kill "$progress_pid" 2>/dev/null || true
+        wait "$progress_pid" 2>/dev/null || true
+        progress_pid=
+        printf '\r\033[K'
+    fi
+}
+
+# Keep the operation in the foreground so its status and signal handling do not change.
+with_progress() {
+    local label="$1" status=0 started=$SECONDS
+    shift
+    if [[ -t 1 && "$TERM" != dumb ]]; then
+        LC_ALL=C /usr/bin/perl -e '
+            $| = 1;
+            my ($label, $parent) = @ARGV;
+            my $start = time;
+            my @frames = ("|", "/", "-", "\\");
+            my $frame = 0;
+            while (getppid() == $parent) {
+                printf "\r%s %s  %d с", $frames[$frame++ % 4], $label, time - $start;
+                select undef, undef, undef, 0.2;
+            }
+        ' "$label" "$$" &
+        progress_pid=$!
+    else
+        printf '%s…\n' "$label"
+    fi
+    "$@" || status=$?
+    if [[ -n "$progress_pid" ]]; then
+        stop_progress
+        if (( status == 0 )); then
+            printf '%s✓%s %s  %d с\n' "$success" "$reset" "$label" "$((SECONDS - started))"
+        else
+            printf '%s — не завершено\n' "$label"
+        fi
+    fi
+    return "$status"
+}
+
 fail() {
+    stop_progress
     printf '\nОшибка. %s\n' "$*" >&2
     exit 1
 }
 
 cleanup() {
+    stop_progress
     if [[ -n "$server_pid" ]]; then
         kill "$server_pid" 2>/dev/null || true
         wait "$server_pid" 2>/dev/null || true
@@ -68,8 +112,32 @@ normalize_target() {
 }
 
 download() {
-    /usr/bin/curl -q -fsSL --proto '=https' --proto-redir '=https' \
-        --connect-timeout 8 --max-time 120 --retry 1 --max-filesize "$3" --output "$2" "$1"
+    local -a options=(-q -fL --proto '=https' --proto-redir '=https'
+        --connect-timeout 8 --max-time 120 --retry 1 --max-filesize "$3" --output "$2")
+    if [[ -t 1 && "$TERM" != dumb && "$4" == progress ]]; then
+        # curl measures the actual transfer. Keep diagnostics and redirect URLs out of the UI.
+        /usr/bin/curl "${options[@]}" --progress-bar "$1" 2>&1 |
+            LC_ALL=C /usr/bin/perl -e '
+                $| = 1;
+                local $/ = "\r";
+                my $shown = 0;
+                my $frames = 0;
+                while (<STDIN>) {
+                    if (/([0-9]+(?:\.[0-9]+)?)%\s*$/) {
+                        my $pct = $1;
+                        next if $pct > 100;
+                        printf "\r[%-20s] %5.1f%%", "#" x int($pct / 5), $pct;
+                        $shown = 1;
+                    } elsif (/^[ #=O-]+\r$/ && /#/) {
+                        printf "\r[%-20s]       ", (" " x ($frames++ % 18)) . "###";
+                        $shown = 1;
+                    }
+                }
+                print "\n" if $shown;
+            '
+    else
+        /usr/bin/curl "${options[@]}" --silent "$1"
+    fi
 }
 
 sha256() {
@@ -99,7 +167,7 @@ ensure_adb() {
     printf '\nСкачиваю необходимые инструменты Google…\n'
     local archive="$run_dir/platform-tools.zip" binary="$run_dir/adb"
     download "https://dl.google.com/android/repository/platform-tools_r${TOOLS_VERSION}-darwin.zip" \
-        "$archive" 30000000 || fail 'Не удалось скачать инструменты Google. Проверьте подключение к интернету.'
+        "$archive" 30000000 progress || fail 'Не удалось скачать инструменты Google. Проверьте подключение к интернету.'
     [[ "$(sha256 "$archive")" == "$TOOLS_SHA256" ]] || fail 'Не удалось проверить скачанные инструменты.'
     /usr/bin/unzip -p "$archive" platform-tools/adb > "$binary" ||
         fail 'Не удалось распаковать инструменты.'
@@ -189,8 +257,16 @@ prompt_for_target() {
     done
 }
 
+collect_targets() {
+    local candidate
+    while IFS= read -r candidate; do
+        [[ -n "$candidate" ]] && candidates+=("$candidate")
+    done < <(discover_targets)
+    return 0
+}
+
 choose_target() {
-    local candidate selection
+    local selection
     local -a candidates=()
     if [[ -n "$1" ]]; then
         if target="$(normalize_target "$1")"; then
@@ -200,10 +276,7 @@ choose_target() {
         prompt_for_target
         return
     fi
-    printf '\nИщу экран машины в локальной сети…\n'
-    while IFS= read -r candidate; do
-        [[ -n "$candidate" ]] && candidates+=("$candidate")
-    done < <(discover_targets)
+    with_progress 'Поиск экрана машины' collect_targets
 
     case "${#candidates[@]}" in
         0) printf 'Экран машины не найден. Проверьте, что Mac и экран подключены к одной сети.\n' ;;
@@ -264,6 +337,10 @@ adb_connection_pending() {
         "$1" == 'failed to authenticate to '* ]]
 }
 
+wait_for_screen() {
+    adb_command 45 -s "$target" wait-for-device >/dev/null 2>&1
+}
+
 connect_target() {
     local result ip
     printf '\nПодключаюсь к экрану машины (%s).\n' "$target"
@@ -279,7 +356,7 @@ connect_target() {
         printf 'Проверьте, что Mac и экран в одной сети, а на экране включена отладка по сети.\n'
         return 1
     fi
-    if ! adb_command 45 -s "$target" wait-for-device >/dev/null 2>&1; then
+    if ! with_progress 'Подключение к экрану' wait_for_screen; then
         adb_command 5 disconnect "$target" >/dev/null 2>&1 || true
         printf '\nЭкран машины не подтвердил подключение.\n'
         printf 'При повторной попытке нажмите «Разрешить», если экран покажет запрос.\n'
@@ -351,9 +428,9 @@ load_release() {
 
 prepare_files() {
     ensure_adb
-    printf '\nСкачиваю и проверяю Lynk Hub…\n'
-    load_release
-    download "$release_url" "$run_dir/LynkHub.apk" 150000000 2>/dev/null ||
+    with_progress 'Поиск актуальной версии' load_release
+    printf '\nСкачиваю Lynk Hub %s…\n' "$release_name"
+    download "$release_url" "$run_dir/LynkHub.apk" 150000000 progress ||
         fail 'Не удалось скачать Lynk Hub. Подключите Mac к интернету и повторите запуск.'
     [[ "$(sha256 "$run_dir/LynkHub.apk")" == "$release_sha" ]] ||
         fail 'Файл Lynk Hub не прошёл проверку. Установка отменена.'
@@ -426,7 +503,7 @@ permission_allowed() {
 }
 
 configure_permissions() {
-    local op label missing=0
+    local op label
     for op in SYSTEM_ALERT_WINDOW GET_USAGE_STATS; do
         permission_allowed "$op" && continue
         check_profile
@@ -436,14 +513,17 @@ configure_permissions() {
                 SYSTEM_ALERT_WINDOW) label='Отображение поверх других приложений' ;;
                 GET_USAGE_STATS) label='Доступ к статистике использования' ;;
             esac
-            printf '\nНе удалось подтвердить разрешение «%s».\n' "$label"
-            missing=1
+            missing_permissions+=("$label")
         fi
     done
-    if (( missing )); then
+    (( ${#missing_permissions[@]} == 0 ))
+}
+
+check_permissions() {
+    local -a missing_permissions=()
+    if ! with_progress "$1" configure_permissions; then
+        printf 'Не удалось подтвердить разрешение «%s».\n' "${missing_permissions[@]}"
         printf 'Проверьте эти разрешения для Lynk Hub в настройках приложений на экране машины.\n'
-    else
-        printf '%sРазрешения Lynk Hub проверены.%s\n' "$success" "$reset"
     fi
 }
 
@@ -453,6 +533,17 @@ install_failure() {
             fail 'Подпись установленного Lynk Hub отличается от официальной. Обновить его поверх текущей версии нельзя. Приложение и его данные сохранены. Обратитесь в поддержку Lynk Hub.' ;;
         *) fail 'Экран машины не подтвердил установку Lynk Hub. Проверьте соединение и повторите попытку.' ;;
     esac
+}
+
+transfer_and_install() {
+    output="$(device 180 install --user "$profile" -r "$run_dir/LynkHub.apk" 2>&1)" || return 1
+    [[ "$output" == *Success* ]]
+}
+
+launch_hub() {
+    device 15 shell am start --user "$profile" -n "$PACKAGE/.MainActivity" > "$run_dir/launch.log" 2>&1 &&
+        /usr/bin/grep -q '^Starting: Intent' "$run_dir/launch.log" &&
+        ! /usr/bin/grep -q '^Error' "$run_dir/launch.log"
 }
 
 install_release() {
@@ -484,12 +575,12 @@ install_release() {
         printf '\nНа экране машины уже есть более новая версия Lynk Hub. Она сохранена.\n'
         return
     fi
-    if [[ "$current" == "$release_code" ]] && verify_installation; then
+    if [[ "$current" == "$release_code" ]] && with_progress 'Проверка установленного приложения' verify_installation; then
         printf '\n%sLynk Hub %s (%s) уже установлен.%s\n' "$success" "$release_name" "$release_code" "$reset"
         if ! permission_allowed SYSTEM_ALERT_WINDOW || ! permission_allowed GET_USAGE_STATS; then
             confirm 'Разрешить Lynk Hub показ поверх окон и доступ к статистике использования?' ||
                 { printf 'Разрешения не изменены.\n'; return; }
-            configure_permissions
+            check_permissions 'Настройка разрешений'
         fi
         return
     fi
@@ -497,16 +588,14 @@ install_release() {
     confirm "$question" || { printf 'Установка отменена.\n'; return; }
     check_profile
     [[ "$(sha256 "$run_dir/LynkHub.apk")" == "$release_sha" ]] || fail 'Файл Lynk Hub изменился. Установка отменена.'
-    printf '\nУстанавливаю Lynk Hub…\n'
-    output="$(device 180 install --user "$profile" -r "$run_dir/LynkHub.apk" 2>&1)" || install_failure "$output"
-    [[ "$output" == *Success* ]] || install_failure "$output"
+    printf '\n%sУстановка Lynk Hub%s\n' "$heading" "$reset"
+    with_progress '1/4  Передача и установка' transfer_and_install || install_failure "$output"
     check_profile
-    verify_installation || fail 'Не удалось подтвердить версию или контрольную сумму Lynk Hub на экране машины.'
-    configure_permissions
+    with_progress '2/4  Проверка версии и файла' verify_installation ||
+        fail 'Не удалось подтвердить версию или контрольную сумму Lynk Hub на экране машины.'
+    check_permissions '3/4  Настройка разрешений'
     check_profile
-    if device 15 shell am start --user "$profile" -n "$PACKAGE/.MainActivity" > "$run_dir/launch.log" 2>&1 &&
-        /usr/bin/grep -q '^Starting: Intent' "$run_dir/launch.log" &&
-        ! /usr/bin/grep -q '^Error' "$run_dir/launch.log"; then
+    if with_progress '4/4  Запуск Lynk Hub' launch_hub; then
         printf '\n%sLynk Hub %s (%s) установлен и запущен.%s\n' "$success" "$release_name" "$release_code" "$reset"
     else
         printf '\n%sLynk Hub %s (%s) установлен.%s\nОткройте его на экране машины.\n' "$success" "$release_name" "$release_code" "$reset"
