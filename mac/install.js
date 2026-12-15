@@ -69,7 +69,7 @@ function updateCommand() {
     '( file=$(/usr/bin/mktemp -t lynkhub-install) || exit 1;',
     'trap \'/bin/rm -f -- "$file"\' EXIT;',
     'if /usr/bin/curl --disable --fail --silent --show-error --max-time 60 --proto \'=https\' --output "$file" \'' + scriptUrl.href + '\' &&',
-    'hash=$(/usr/bin/shasum -a 256 < "$file") && [ "${hash%% *}" = \'' + sha + '\' ];',
+    'hash=$(LC_ALL=C /usr/bin/shasum -a 256 < "$file") && [ "${hash%% *}" = \'' + sha + '\' ];',
     'then /bin/bash "$file"' + target + ';',
     'else echo "Не удалось загрузить или проверить установщик. Обновите страницу и скопируйте команду заново."; exit 1; fi )'
   ].join(' ');
