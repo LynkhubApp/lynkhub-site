@@ -39,10 +39,10 @@
     <p class="lead">Перевод автору по номеру телефона через СБП.</p>
     <p class="browser-note">Для перевода лучше открыть страницу в Яндекс Браузере.</p>
     <nav class="banks" aria-label="Выбрать банк для перевода">
-      <a class="bank-link tbank" aria-label="Т-Банк" href="https://t.tb.ru/c2cSberTQr/+79036185705">
+      <a class="bank-link tbank" data-bank="tbank" aria-label="Т-Банк" href="https://t.tb.ru/c2cSberTQr/+79036185705">
         <img class="bank-logo" src="donate-tbank.svg" alt="">
       </a>
-      <a class="bank-link sber" aria-label="Сбер Банк" href="https://www.sberbank.com/sms/sbptransfer?requisiteNumber=%2B79036185705&amp;bankCode=100000000004">
+      <a class="bank-link sber" data-bank="sber" aria-label="Сбер Банк" href="https://www.sberbank.com/sms/sbptransfer?requisiteNumber=%2B79036185705&amp;bankCode=100000000004">
         <img class="bank-logo" src="donate-sber.svg" alt="">
       </a>
     </nav>
@@ -58,7 +58,8 @@
   </main>
   <script>
     const number = document.getElementById('number');
-    if (new URLSearchParams(location.search).has('browser')) {
+    const missingBrowser = new URLSearchParams(location.search).get('browser') === 'missing';
+    if (missingBrowser) {
       document.getElementById('status').textContent = 'Яндекс Браузер не открылся. Номер можно скопировать.';
     }
     if (/Android/i.test(navigator.userAgent) && !/YaBrowser/i.test(navigator.userAgent)) {
@@ -78,8 +79,18 @@
       }
     });
 
-    // The existing donation counter records a GET to this endpoint.
-    fetch('https://reports.lynkhub.ru:8443/dl/donate.html', {
+    const reports = 'https://reports.lynkhub.ru:8443';
+    document.querySelectorAll('.bank-link').forEach((link) => {
+      link.addEventListener('click', (event) => {
+        if (!event.isTrusted) return;
+        fetch(`${reports}/v1/stat/donation-click/${link.dataset.bank}`, {
+          method: 'POST', credentials: 'omit', keepalive: true,
+        }).catch(() => {});
+      });
+    });
+
+    // Returning after a failed bank launch is not a new page opening.
+    if (!missingBrowser) fetch('https://reports.lynkhub.ru:8443/dl/donate.html', {
       mode: 'no-cors',
       credentials: 'omit',
       cache: 'no-store',
