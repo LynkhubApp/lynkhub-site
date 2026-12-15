@@ -330,7 +330,7 @@ load_release() {
         fi
     fi
 
-    download "$RELEASES" "$meta" 2097152 ||
+    download "$RELEASES" "$meta" 2097152 2>/dev/null ||
         fail 'Не удалось получить сведения об официальном релизе Lynk Hub.'
     name="$(json "$meta" tag_name)"
     release_name="${name#v}"
@@ -349,8 +349,45 @@ load_release() {
     fail 'В официальном релизе нет файла LynkHub.apk.'
 }
 
+prepare_files() {
+    ensure_adb
+    printf '\nСкачиваю и проверяю Lynk Hub…\n'
+    load_release
+    download "$release_url" "$run_dir/LynkHub.apk" 150000000 2>/dev/null ||
+        fail 'Не удалось скачать Lynk Hub. Подключите Mac к интернету и повторите запуск.'
+    [[ "$(sha256 "$run_dir/LynkHub.apk")" == "$release_sha" ]] ||
+        fail 'Файл Lynk Hub не прошёл проверку. Установка отменена.'
+    printf '\n%sВсё скачано. Интернет больше не нужен.%s\n' "$success" "$reset"
+}
+
+wait_for_wifi() {
+    local reply
+    printf 'Подключите Mac и экран машины к одной сети Wi-Fi.\n'
+    printf 'Если хотите использовать точку доступа машины, подключите Mac к ней сейчас.\n'
+    printf '%sКогда оба устройства будут в одной сети, нажмите Enter.%s Для отмены введите 0.\n' "$bold" "$reset"
+    IFS= read -r reply && [[ "$reply" != 0 ]]
+}
+
 active_user() {
     device 10 shell am get-current-user | /usr/bin/tr -d '\r'
+}
+
+select_profile() {
+    local reply
+    while true; do
+        profile="$(active_user)" || fail 'Не удалось определить активный профиль на экране машины.'
+        [[ "$profile" == 0 ]] || break
+        printf '\nОткройте свой водительский профиль на экране машины и дождитесь загрузки.\n'
+        printf '%sНажмите Enter, чтобы проверить снова.%s Для отмены введите 0.\n' "$bold" "$reset"
+        IFS= read -r reply && [[ "$reply" != 0 ]] || return 1
+    done
+    [[ "$profile" =~ ^[1-9][0-9]{0,5}$ ]] || fail 'Не удалось определить активный профиль на экране машины.'
+}
+
+check_profile() {
+    local active
+    active="$(active_user)" && [[ "$active" == "$profile" && "$active" != 0 ]] ||
+        fail 'Не удалось подтвердить прежний профиль. Откройте свой профиль на экране машины и повторите запуск.'
 }
 
 installed_path() {
@@ -358,54 +395,115 @@ installed_path() {
         /usr/bin/tr -d '\r' | /usr/bin/sed -n 's/^package://p'
 }
 
-installed_code() {
-    device 15 shell dumpsys package "$PACKAGE" |
-        /usr/bin/awk '/^[[:space:]]*versionCode=/ && !found {
-            split($1, parts, "="); print parts[2]; found=1
-        }'
+read_version() {
+    local info
+    info="$(device 15 shell dumpsys package "$PACKAGE" | /usr/bin/tr -d '\r')" ||
+        fail 'Не удалось проверить установленную версию Lynk Hub.'
+    current="$(/usr/bin/awk '/^[[:space:]]*versionCode=/ {split($1,v,"="); print v[2]; exit}' <<< "$info")"
+    current_name="$(/usr/bin/awk '/^[[:space:]]*versionName=/ {sub(/^[[:space:]]*versionName=/,""); print; exit}' <<< "$info")"
+    if [[ -z "$current" ]]; then
+        [[ -z "$info" || "$info" == *'Unable to find package'* || "$info" == *'Unknown package'* ]] ||
+            fail 'Не удалось прочитать номер установленной версии Lynk Hub.'
+        return 0
+    fi
+    [[ "$current" =~ ^[1-9][0-9]{0,8}$ ]] || fail 'Не удалось прочитать номер установленной версии Lynk Hub.'
+    [[ "$current_name" =~ ^[0-9][a-zA-Z0-9._+-]{0,63}$ ]] || current_name=
 }
 
 verify_installation() {
     local path
-    [[ "$(installed_code)" == "$release_code" ]] || return 1
+    read_version
+    [[ "$current" == "$release_code" ]] || return 1
     path="$(installed_path)" || return 1
     [[ "$path" =~ ^/[A-Za-z0-9._/=~+-]+\.apk$ ]] || return 1
     device 90 pull "$path" "$run_dir/installed.apk" >/dev/null 2>&1 || return 1
     [[ "$(sha256 "$run_dir/installed.apk")" == "$release_sha" ]]
 }
 
+permission_allowed() {
+    device 10 shell appops get --user "$profile" "$PACKAGE" "$1" 2>/dev/null |
+        /usr/bin/grep -E "^[[:space:]]*$1:[[:space:]]*allow([;[:space:]]|$)" >/dev/null
+}
+
+configure_permissions() {
+    local op label missing=0
+    for op in SYSTEM_ALERT_WINDOW GET_USAGE_STATS; do
+        permission_allowed "$op" && continue
+        check_profile
+        device 10 shell appops set --user "$profile" "$PACKAGE" "$op" allow >/dev/null 2>&1 || true
+        if ! permission_allowed "$op"; then
+            case "$op" in
+                SYSTEM_ALERT_WINDOW) label='Отображение поверх других приложений' ;;
+                GET_USAGE_STATS) label='Доступ к статистике использования' ;;
+            esac
+            printf '\nНе удалось подтвердить разрешение «%s».\n' "$label"
+            missing=1
+        fi
+    done
+    if (( missing )); then
+        printf 'Проверьте эти разрешения для Lynk Hub в настройках приложений на экране машины.\n'
+    else
+        printf '%sРазрешения Lynk Hub проверены.%s\n' "$success" "$reset"
+    fi
+}
+
+install_failure() {
+    case "$1" in
+        *INSTALL_FAILED_UPDATE_INCOMPATIBLE*|*INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES*|*'signatures do not match'*)
+            fail 'Подпись установленного Lynk Hub отличается от официальной. Обновить его поверх текущей версии нельзя. Приложение и его данные сохранены. Обратитесь в поддержку Lynk Hub.' ;;
+        *) fail 'Экран машины не подтвердил установку Lynk Hub. Проверьте соединение и повторите попытку.' ;;
+    esac
+}
+
 install_release() {
-    local model role current output
+    local model role current current_name output question packages
     model="$(device 10 shell getprop ro.product.model | /usr/bin/tr -d '\r')" || fail 'Не удалось определить модель экрана машины.'
     role="$(device 10 shell getprop ro.vendor.dhu | /usr/bin/tr -d '\r')" || fail 'Не удалось определить роль экрана.'
     [[ "$model" == L946 && "$role" == 1 ]] || fail 'Выберите водительский экран L946.'
-    profile="$(active_user)" || fail 'Не удалось определить активный профиль на экране машины.'
-    [[ "$profile" =~ ^(0|[1-9][0-9]{0,5})$ ]] || fail 'Не удалось определить активный профиль на экране машины.'
-    load_release
-
-    current="$(installed_code)" || fail 'Не удалось проверить установленную версию Lynk Hub.'
-    if [[ -n "$current" ]]; then
-        [[ "$current" =~ ^[1-9][0-9]{0,8}$ ]] || fail 'Не удалось прочитать номер установленной версии.'
-        if (( current > release_code )); then
-            fail 'На экране машины уже стоит более новая версия Lynk Hub. Она сохранена.'
-        fi
-        if (( current == release_code )) && verify_installation; then
-            printf '\n%sLynk Hub %s (%s) уже установлен.%s\n' "$success" "$release_name" "$release_code" "$reset"
-            return
-        fi
-    fi
+    select_profile || { printf 'Установка отменена.\n'; return; }
+    read_version
     printf '\n%sПроверьте экран перед установкой%s\n' "$heading" "$reset"
     printf 'Экран машины    %s (%s)\n' "$model" "$target"
-    printf 'Версия Lynk Hub %s (%s)\n' "$release_name" "$release_code"
-    confirm 'Установить Lynk Hub на этот экран?' || { printf 'Установка отменена.\n'; return; }
-    printf '\nСкачиваю и проверяю Lynk Hub…\n'
-    download "$release_url" "$run_dir/LynkHub.apk" 150000000 || fail 'Не удалось скачать APK Lynk Hub.'
-    [[ "$(sha256 "$run_dir/LynkHub.apk")" == "$release_sha" ]] || fail 'Контрольная сумма APK Lynk Hub не совпала.'
-    [[ "$(active_user)" == "$profile" ]] || fail 'Активный профиль сменился. Запустите установку заново.'
-    output="$(device 180 install --user "$profile" -r "$run_dir/LynkHub.apk" 2>&1)" ||
-        fail 'Экран машины не подтвердил установку. Проверьте, что экран включен и соединение работает, затем повторите.'
-    [[ "$output" == *Success* ]] || fail 'Экран машины не подтвердил установку Lynk Hub.'
+    # Package versions are device-wide, but each driver has a separate installation state.
+    packages="$(device 10 shell pm list packages --user "$profile" "$PACKAGE" | /usr/bin/tr -d '\r')" ||
+        fail 'Не удалось проверить наличие Lynk Hub на экране машины.'
+    if /usr/bin/grep -Fxq "package:$PACKAGE" <<< "$packages"; then
+        [[ -n "$current" ]] || fail 'Не удалось определить версию Lynk Hub на экране машины.'
+        if [[ -n "$current_name" ]]; then
+            printf 'Установлено     Lynk Hub %s (%s)\n' "$current_name" "$current"
+        else
+            printf 'Установлено     Lynk Hub, сборка %s\n' "$current"
+        fi
+        question='Обновить Lynk Hub на этом экране?'
+    else
+        printf 'На этом экране Lynk Hub пока не установлен.\n'
+        question='Установить Lynk Hub на этот экран?'
+    fi
+    printf 'Доступно        Lynk Hub %s (%s)\n' "$release_name" "$release_code"
+    if [[ -n "$current" ]] && (( current > release_code )); then
+        printf '\nНа экране машины уже есть более новая версия Lynk Hub. Она сохранена.\n'
+        return
+    fi
+    if [[ "$current" == "$release_code" ]] && verify_installation; then
+        printf '\n%sLynk Hub %s (%s) уже установлен.%s\n' "$success" "$release_name" "$release_code" "$reset"
+        if ! permission_allowed SYSTEM_ALERT_WINDOW || ! permission_allowed GET_USAGE_STATS; then
+            confirm 'Разрешить Lynk Hub показ поверх окон и доступ к статистике использования?' ||
+                { printf 'Разрешения не изменены.\n'; return; }
+            configure_permissions
+        fi
+        return
+    fi
+    printf '\nПосле установки попробую разрешить Lynk Hub показ поверх окон и доступ к статистике использования.\n'
+    confirm "$question" || { printf 'Установка отменена.\n'; return; }
+    check_profile
+    [[ "$(sha256 "$run_dir/LynkHub.apk")" == "$release_sha" ]] || fail 'Файл Lynk Hub изменился. Установка отменена.'
+    printf '\nУстанавливаю Lynk Hub…\n'
+    output="$(device 180 install --user "$profile" -r "$run_dir/LynkHub.apk" 2>&1)" || install_failure "$output"
+    [[ "$output" == *Success* ]] || install_failure "$output"
+    check_profile
     verify_installation || fail 'Не удалось подтвердить версию или контрольную сумму Lynk Hub на экране машины.'
+    configure_permissions
+    check_profile
     if device 15 shell am start --user "$profile" -n "$PACKAGE/.MainActivity" > "$run_dir/launch.log" 2>&1 &&
         /usr/bin/grep -q '^Starting: Intent' "$run_dir/launch.log" &&
         ! /usr/bin/grep -q '^Error' "$run_dir/launch.log"; then
@@ -428,14 +526,15 @@ main() {
     [[ "$EUID" != 0 ]] || fail 'Запустите команду из обычного Терминала без sudo.'
     [[ -t 0 ]] || fail 'Запустите команду в Терминале, где можно ответить на вопросы.'
     printf '\n%sУстановка Lynk Hub с Mac%s\n\n' "$heading" "$reset"
+    printf '• Сначала скачаю Lynk Hub и при необходимости инструменты Google.\n'
+    printf '  Не отключайте Mac от интернета до окончания загрузки.\n'
+    printf '  Папка для файлов — ~/%s\n' "${CACHE#"$HOME"/}"
     if [[ -n "$ip" ]]; then
         printf '• Подключусь к экрану машины по указанному адресу.\n'
     else
         printf '• Поищу экран машины в локальной сети.\n'
     fi
-    printf '• При необходимости скачаю инструменты Google.\n'
-    printf '  Папка для файлов — ~/%s\n' "${CACHE#"$HOME"/}"
-    printf '• Перед установкой покажу выбранный экран.\n'
+    printf '• Покажу экран и версии Lynk Hub. Перед установкой спрошу разрешение.\n'
     confirm 'Продолжить?' || { printf 'Запуск отменен.\n'; return; }
 
     [[ ! -L "$CACHE" ]] && /bin/mkdir -p -- "$CACHE" || fail 'Не удалось создать папку установщика.'
@@ -445,8 +544,9 @@ main() {
     trap 'exit 143' TERM
     trap 'exit 129' HUP
 
+    prepare_files
+    wait_for_wifi || { printf 'Запуск отменён.\n'; return; }
     choose_target "$ip" || { printf 'Запуск отменен.\n'; return; }
-    ensure_adb
     start_adb
     connect_with_retry || { printf '\nПодключение отменено.\n'; return; }
     install_release
