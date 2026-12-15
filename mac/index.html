@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<title>Установка Lynk Hub с Mac</title>
+<meta name="description" content="Как установить или обновить Lynk Hub на экране Lynk &amp; Co 900 с Mac.">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="install.css">
+
+</head>
+<body data-platform="mac">
+<div class="wrap">
+  <header>
+    <a class="brand" href="/"><img src="/icon.svg" alt=""><span>Lynk Hub</span></a>
+  </header>
+  <main>
+    <h1>Установка Lynk Hub с Mac</h1>
+    <p class="lead">Для водительского экрана L946 и Mac с macOS 14 или новее. Подходит для Intel и Apple Silicon.</p>
+
+    <p class="setup"><strong>Сначала подключите Mac к интернету.</strong> На экране машины выберите водительский профиль и включите отладку по сети. Если Wi‑Fi машины без интернета, подключайтесь к нему только после загрузки файлов.</p>
+
+    <section class="card" aria-labelledby="command-heading">
+      <h2 id="command-heading">Команда для Терминала</h2>
+      <details>
+        <summary>Указать IP вручную</summary>
+        <p id="address-hint">Для автоматического поиска оставьте поле пустым. Если нужно узнать адрес, сначала запустите команду. Дождитесь сообщения «Всё скачано» и выполните следующие шаги.</p>
+        <ol class="address-steps">
+          <li>На экране машины нажмите значок автомобиля на нижней панели. Откройте «Подключение» → «Точка доступа Wi‑Fi в автомобиле» (In-car hotspot) и включите её.</li>
+          <li>На Mac подключитесь к сети машины. Название и пароль показаны на экране машины.</li>
+          <li>На Mac откройте «Системные настройки» → «Wi‑Fi» → «Подробнее» рядом с сетью машины → «TCP/IP». Скопируйте значение «Маршрутизатор» (Router). Когда Терминал попросит адрес, вставьте его и нажмите <kbd>Enter</kbd>.</li>
+        </ol>
+        <p>Если адрес уже известен, введите его до копирования команды.</p>
+        <label for="address">IP экрана машины</label>
+        <input id="address" type="text" inputmode="decimal" placeholder="192.168.1.25" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="21" aria-describedby="address-hint address-error">
+        <p id="address-error" class="error" aria-live="polite"></p>
+      </details>
+
+      <textarea id="command" aria-labelledby="command-heading" readonly rows="6" spellcheck="false"></textarea>
+      <div class="actions">
+        <button id="copy" type="button" disabled>Скопировать команду</button>
+        <button id="view-script" class="secondary" type="button" aria-haspopup="dialog">Посмотреть скрипт</button>
+      </div>
+      <p class="status" id="status" role="status"></p>
+      <section class="next-steps" aria-labelledby="next-steps-title">
+        <h3 id="next-steps-title">Что делать после копирования</h3>
+        <ol class="steps">
+          <li>Сейчас нажмите одновременно <kbd>Command (⌘)</kbd> и <kbd>пробел</kbd>. В появившейся строке поиска Spotlight наберите «Терминал» и нажмите <kbd>Enter</kbd>.</li>
+          <li>В открывшемся окне Терминала нажмите <kbd>⌘</kbd> + <kbd>V</kbd>, чтобы вставить команду, затем <kbd>Enter</kbd>.</li>
+          <li>На вопрос «Продолжить?» введите <kbd>y</kbd> и нажмите <kbd>Enter</kbd>. Дождитесь сообщения <strong>«Всё скачано»</strong>.</li>
+          <li>Подключите Mac и экран машины к одной сети Wi‑Fi. Можно раздать интернет с телефона или подключить Mac к точке доступа машины. Если устройства уже в одной сети, ничего менять не нужно. Вернитесь в Терминал и нажмите <kbd>Enter</kbd>.</li>
+          <li>Если на экране машины появится запрос на отладку, нажмите «Разрешить». В Терминале проверьте экран и версии Lynk Hub. Чтобы подтвердить установку или обновление с указанными разрешениями, введите <kbd>y</kbd> и нажмите <kbd>Enter</kbd>.</li>
+        </ol>
+      </section>
+      <noscript><p class="note">Включите JavaScript в браузере, чтобы сформировать команду.</p></noscript>
+    </section>
+
+    <p class="note muted">Дождитесь сообщения о результате в <span>Терминале</span>. Для запуска достаточно обычных прав пользователя.</p>
+    <dialog id="script-dialog" class="script-dialog" aria-labelledby="script-title">
+      <h2 id="script-title">Скрипт установщика</h2>
+      <p class="muted">Перед запуском команда проверит, что скачанный файл совпадает с этим скриптом.</p>
+      <p id="script-status" class="status" role="status"></p>
+      <pre class="script-code" tabindex="0" aria-label="Код скрипта" hidden><code id="script-code"></code></pre>
+      <form method="dialog" class="actions">
+        <button class="secondary" autofocus>Закрыть</button>
+        <a id="source" hidden data-sha256="972988fde9105753ec1eb1974b8eb02bb46aa35704e0336784ff3f47f895cf87" href="install-lynk-hub-mac-v1.sh" download>Скачать скрипт (.sh)</a>
+      </form>
+    </dialog>
+  </main>
+  <footer><a href="/">На главную</a> · <a href="https://t.me/lynkhubapp">Канал в Telegram</a></footer>
+</div>
+<script src="install.js"></script>
+</body>
+</html>
